@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test"
+import { getSvgFromGraphicsObject } from "graphics-debug"
 import { ConnectivityMap } from "circuit-json-to-connectivity-map"
 import { SingleSimplifiedPathSolver5 } from "../../index"
 
-test("a short blocked fanout keeps the drill at the end of the original slice", (): void => {
+test("terminal drill on a short blocked fanout", async (): Promise<void> => {
   const via = { x: 0.2, y: 0.2 }
   const solver = new SingleSimplifiedPathSolver5({
     inputRoute: {
@@ -40,4 +41,24 @@ test("a short blocked fanout keeps the drill at the end of the original slice", 
     { ...via, z: 1 },
   ])
   expect(solver.simplifiedRoute.vias).toEqual([via])
+  const graphics = solver.getVisualsForNewRouteAndObstacles()
+  graphics.points = []
+  graphics.texts = [
+    { x: 0.1, y: 1.75, fontSize: 0.08, text: "Top to bottom" },
+    {
+      x: 0.1,
+      y: -0.18,
+      fontSize: 0.08,
+      text: `Vias retained  ${solver.simplifiedRoute.vias.length} / 1`,
+    },
+  ]
+  await expect(
+    getSvgFromGraphicsObject(graphics, {
+      backgroundColor: "white",
+      hideInlineLabels: true,
+      includeTextLabels: false,
+      svgWidth: 480,
+      svgHeight: 480,
+    }),
+  ).toMatchSvgSnapshot(import.meta.path)
 })
