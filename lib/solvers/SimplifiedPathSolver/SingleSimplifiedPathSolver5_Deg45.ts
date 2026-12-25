@@ -520,7 +520,19 @@ export class SingleSimplifiedPathSolver5 extends SingleSimplifiedPathSolver {
           this.OBSTACLE_MARGIN +
           this.clearanceTraceThickness / 2 +
           otherTraceThickness / 2
-        if (distBetweenSegments < requiredSeparation) {
+        // Subtracting board coordinates can put two parallel traces at
+        // the exact design limit a few floating-point units below it.
+        const roundoff =
+          Number.EPSILON *
+          Math.max(
+            1,
+            Math.abs(start.x),
+            Math.abs(start.y),
+            Math.abs(end.x),
+            Math.abs(end.y),
+          ) *
+          2
+        if (distBetweenSegments + roundoff < requiredSeparation) {
           return false
         }
       }
@@ -742,6 +754,18 @@ export class SingleSimplifiedPathSolver5 extends SingleSimplifiedPathSolver {
         continue
       }
 
+      // A preserved tail can contain a layer change past the last sample.
+      // Copy its drill as well as both wire anchors.
+      if (
+        this.useTraceWidthAwareClearance &&
+        lastPointInNewRoute &&
+        lastPointInNewRoute.z !== originalPoint.z &&
+        this.inputRoute.vias.some(
+          (via) => via.x === originalPoint.x && via.y === originalPoint.y,
+        )
+      ) {
+        this.newVias.push({ x: originalPoint.x, y: originalPoint.y })
+      }
       this.newRoute.push({ ...originalPoint })
     }
   }
@@ -1056,11 +1080,14 @@ export class SingleSimplifiedPathSolver5 extends SingleSimplifiedPathSolver {
     }
 
     if (!path45 && !this.lastValidPath) {
-      if (this.useTraceWidthAwareClearance) {
+      // Coarse passes can jump to the next original vertex. Keep the fine
+      // sample spacing on the last pass to find short exits beside pads.
+      if (this.useTraceWidthAwareClearance && !this.isFinalPass) {
         this.advanceAlongOriginalSegment()
         return
       }
-      const oldTailPoint = this.getPointAtDistance(this.tailDistanceAlongPath)
+      const previousDistance = this.tailDistanceAlongPath
+      const oldTailPoint = tailPoint
 
       // Move tail and head forward by stepSize
       this.tailDistanceAlongPath += this.minStepSize
@@ -1090,7 +1117,20 @@ export class SingleSimplifiedPathSolver5 extends SingleSimplifiedPathSolver {
         !this.arePointsEqual(oldTailPoint, newTailPoint) &&
         !this.arePointsEqual(newTailPoint, lastRoutePoint)
       ) {
-        this.newRoute.push(newTailPoint)
+        // A minimum step can round past a corner. Keep the original
+        // vertices when the replacement chord would cut through copper.
+        const skipsCorner =
+          newTailIndex > 0 &&
+          this.pathSegments[newTailIndex - 1].startDistance > previousDistance
+        if (
+          this.useTraceWidthAwareClearance &&
+          skipsCorner &&
+          !this.isValidPathSegment(oldTailPoint, newTailPoint)
+        ) {
+          this.appendOriginalRouteSlice(previousDistance, newTailIndex)
+        } else {
+          this.newRoute.push(newTailPoint)
+        }
         // Start the next validated path at the vertex appended above.
         this.tailDistanceAlongPath =
           newTailIndex === 0
