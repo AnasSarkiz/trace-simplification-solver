@@ -70,7 +70,7 @@ export class SingleSimplifiedPathSolver5 extends SingleSimplifiedPathSolver {
 
   segmentTree!: SegmentTree
 
-  OBSTACLE_MARGIN = 0.1
+  OBSTACLE_MARGIN: number
   private readonly isFinalPass: boolean
   TRACE_THICKNESS = 0.15
   private useTraceWidthAwareClearance = false
@@ -99,6 +99,7 @@ export class SingleSimplifiedPathSolver5 extends SingleSimplifiedPathSolver {
 
   constructor(
     params: ConstructorParameters<typeof SingleSimplifiedPathSolver>[0] & {
+      clearance?: number
       isFinalPass?: boolean
       useTraceWidthAwareClearance?: boolean
       geometryQuery?: {
@@ -109,6 +110,7 @@ export class SingleSimplifiedPathSolver5 extends SingleSimplifiedPathSolver {
   ) {
     super(params)
 
+    this.OBSTACLE_MARGIN = params.clearance ?? 0.1
     this.isFinalPass = params.isFinalPass ?? true
     this.cachedValidPathSegments = new Set()
     this.useTraceWidthAwareClearance =
@@ -744,6 +746,20 @@ export class SingleSimplifiedPathSolver5 extends SingleSimplifiedPathSolver {
     }
   }
 
+  private advanceAlongOriginalSegment(): void {
+    // Advance along the input polyline. Nearest-vertex rounding can skip
+    // the corner just ahead of the tail and draw an unchecked chord.
+    const segmentIndex = this.pathSegments.findIndex(
+      (segment) => segment.endDistance > this.tailDistanceAlongPath,
+    )
+    const segment = this.pathSegments[segmentIndex]
+    if (!segment) throw new Error("No original segment ahead of the tail")
+    this.appendOriginalRouteSlice(this.tailDistanceAlongPath, segmentIndex + 1)
+    this.tailDistanceAlongPath = segment.endDistance
+    this.headDistanceAlongPath = segment.endDistance
+    this.currentStepSize = this.maxStepSize
+  }
+
   moveHead(distance: number) {
     this.lastHeadMoveDistance = distance
     this.headDistanceAlongPath = Math.min(
@@ -1040,6 +1056,10 @@ export class SingleSimplifiedPathSolver5 extends SingleSimplifiedPathSolver {
     }
 
     if (!path45 && !this.lastValidPath) {
+      if (this.useTraceWidthAwareClearance) {
+        this.advanceAlongOriginalSegment()
+        return
+      }
       const oldTailPoint = this.getPointAtDistance(this.tailDistanceAlongPath)
 
       // Move tail and head forward by stepSize
