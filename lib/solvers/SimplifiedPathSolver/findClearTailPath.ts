@@ -1,5 +1,9 @@
 import { applyToPoint, rotate } from "transformation-matrix"
-import { distance, getBoundsFromPoints } from "@tscircuit/math-utils"
+import {
+  distance,
+  getBoundsFromPoints,
+  pointToSegmentDistance,
+} from "@tscircuit/math-utils"
 import type { HighDensityRoute } from "../../types/high-density-types"
 import { calculate45DegreePaths } from "../../utils/calculate45DegreePaths"
 import type { SingleSimplifiedPathSolver5 } from "./SingleSimplifiedPathSolver5_Deg45"
@@ -81,6 +85,11 @@ export const findClearTailPath = ({
       const point = { x, y, z }
       if (
         distance(start, point) + distance(point, end) < maxLength &&
+        points.some(
+          (b, i) =>
+            i > 0 &&
+            pointToSegmentDistance(point, points[i - 1], b) <= searchMargin,
+        ) &&
         solver.isValidPathSegment(point, point)
       )
         vertices.push(point)

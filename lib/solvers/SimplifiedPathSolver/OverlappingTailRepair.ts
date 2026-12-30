@@ -93,13 +93,23 @@ export class OverlappingTailRepair {
   }
   private reroute(
     tail: OverlappingTail,
-    { peers, peer }: { peers: HighDensityRoute[]; peer: HighDensityRoute },
+    {
+      peers,
+      peer,
+      stage,
+    }: {
+      peers: HighDensityRoute[]
+      peer: HighDensityRoute
+      stage: "open" | "follow"
+    },
   ): HighDensityRoute | null {
     const { connMap, clearance } = this.options
 
+    // The first path can detour around a blocking via. For the second
+    // path, sample near its original copper in the newly opened channel.
     const searchMargin = Math.min(
       tail.length / 4,
-      8 * (clearance + tail.route.traceThickness / 2),
+      (stage === "open" ? 8 : 3) * (clearance + tail.route.traceThickness / 2),
     )
     const solver = new SingleSimplifiedPathSolver5({
       inputRoute: { ...tail.route, route: tail.points },
@@ -168,6 +178,7 @@ export class OverlappingTailRepair {
         // Keep the second route's fixed prefix and drills while searching.
         // Commit neither path unless both clear every stationary obstacle.
         const firstResult = this.reroute(first, {
+          stage: "open",
           peers,
           peer: {
             ...second.route,
@@ -175,7 +186,11 @@ export class OverlappingTailRepair {
           },
         })
         if (!firstResult) continue
-        const secondResult = this.reroute(second, { peers, peer: firstResult })
+        const secondResult = this.reroute(second, {
+          peers,
+          peer: firstResult,
+          stage: "follow",
+        })
         if (!secondResult) continue
         routes[routes.indexOf(first.route)] = firstResult
         routes[routes.indexOf(second.route)] = secondResult
