@@ -1,23 +1,18 @@
 import { applyToPoint, rotate } from "transformation-matrix"
-import { getBoundsFromPoints } from "@tscircuit/math-utils"
+import { distance, getBoundsFromPoints } from "@tscircuit/math-utils"
 import type { HighDensityRoute } from "../../types/high-density-types"
 import { calculate45DegreePaths } from "../../utils/calculate45DegreePaths"
 import type { SingleSimplifiedPathSolver5 } from "./SingleSimplifiedPathSolver5_Deg45"
 
 type Point = HighDensityRoute["route"][number]
-const distance = (a: Point, b: Point): number =>
-  Math.hypot(a.x - b.x, a.y - b.y)
-
-const getDirections = (count: number) =>
+const [viaDirections, padDirections] = [8, 16].map((count) =>
   Array.from({ length: count }, (_, i) =>
     applyToPoint(rotate(((2 * i + 1) * Math.PI) / count), {
       x: 1 / Math.cos(Math.PI / count),
       y: 0,
     }),
-  )
-const viaDirections = getDirections(8)
-const padDirections = getDirections(16)
-
+  ),
+)
 // Search a bounded visibility graph. Adjacent vertices of a circumscribed
 // polygon clear the copper even along the chord between them.
 export const findClearTailPath = ({
@@ -34,7 +29,7 @@ export const findClearTailPath = ({
   searchMargin: number
   peerPoints: Point[]
   peerWidth: number
-}): Point[] | undefined => {
+}): Point[] | null => {
   const start = points[0]
   const end = points.at(-1)!
   const { z } = start
@@ -42,21 +37,31 @@ export const findClearTailPath = ({
     !solver.isValidPathSegment(start, start) ||
     !solver.isValidPathSegment(end, end)
   )
-    return
+    return null
   const bounds = getBoundsFromPoints(points)!
   const margin = solver.OBSTACLE_MARGIN + solver.inputRoute.traceThickness / 2
   const vertices: Point[] = [end]
-  const addRing = ({
-    center,
-    radius,
-    width = 0,
-    height = 0,
-  }: {
+  const rings: Array<{
     center: Pick<Point, "x" | "y">
     radius: number
     width?: number
     height?: number
-  }): void => {
+  }> = []
+  for (const pad of solver.filteredObstacles) {
+    if (pad.__zLayers?.includes(z))
+      rings.push({
+        center: pad.center,
+        width: pad.width,
+        height: pad.height,
+        radius: margin,
+      })
+  }
+  for (const via of solver.filteredVias)
+    rings.push({ center: via, radius: margin + via.diameter / 2 })
+  for (const center of peerPoints)
+    rings.push({ center, radius: margin + peerWidth / 2 })
+
+  for (const { center, radius, width = 0, height = 0 } of rings) {
     for (const direction of width || height ? padDirections : viaDirections) {
       const x =
         center.x +
@@ -81,28 +86,16 @@ export const findClearTailPath = ({
         vertices.push(point)
     }
   }
-  for (const pad of solver.filteredObstacles) {
-    if (pad.__zLayers?.includes(z))
-      addRing({
-        center: pad.center,
-        width: pad.width,
-        height: pad.height,
-        radius: margin,
-      })
-  }
-  for (const via of solver.filteredVias)
-    addRing({ center: via, radius: margin + via.diameter / 2 })
-  for (const center of peerPoints)
-    addRing({ center, radius: margin + peerWidth / 2 })
-
   // Bound the quadratic visibility search on dense boards.
-  if (vertices.length > 256) return
+  if (vertices.length > 256) return null
   const costs = new Map<Point, number>([[start, 0]])
   const previous = new Map<Point, Point>()
   const open = [start]
-  const estimate = (p: Point): number => costs.get(p)! + distance(p, end)
   while (open.length) {
-    open.sort((a, b) => estimate(b) - estimate(a))
+    open.sort(
+      (a, b) =>
+        costs.get(b)! + distance(b, end) - (costs.get(a)! + distance(a, end)),
+    )
     const current = open.pop()!
     const cost = costs.get(current)!
     const finish =
@@ -138,4 +131,5 @@ export const findClearTailPath = ({
       previous.set(next, current)
     }
   }
+  return null
 }
