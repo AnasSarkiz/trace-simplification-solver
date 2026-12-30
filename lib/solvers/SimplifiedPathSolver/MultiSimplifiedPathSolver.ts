@@ -1,8 +1,8 @@
 import {
   findOverlappingTail,
-  repairOverlappingTails,
   type OverlappingTail,
-} from "./repairOverlappingTails"
+} from "./findOverlappingTail"
+import { OverlappingTailRepair } from "./OverlappingTailRepair"
 import { ConnectivityMap } from "circuit-json-to-connectivity-map"
 import { GraphicsObject } from "graphics-debug"
 import { Obstacle } from "../../types"
@@ -97,7 +97,7 @@ export class MultiSimplifiedPathSolver extends BaseSolver {
     if (!this.activeSubSolver) {
       if (!hdRoute) {
         if (this.overlappingTails.length > 1) {
-          repairOverlappingTails({
+          new OverlappingTailRepair({
             tails: this.overlappingTails,
             routes: this.simplifiedHdRoutes,
             otherHdRoutes: this.otherHdRoutes,
@@ -106,7 +106,7 @@ export class MultiSimplifiedPathSolver extends BaseSolver {
             clearance: this.clearance,
             outline: this.outline,
             minBoardEdgeClearance: this.minBoardEdgeClearance,
-          })
+          }).repair()
         }
         this.solved = true
         return
