@@ -60,6 +60,7 @@ test("a wider via must clear the pad when joining a shared drill", async () => {
       pointToBoxDistance(result.vias[0]!, pad) - result.viaDiameter / 2,
     )
     expect(gap).toBeGreaterThanOrEqual(0.1)
+    expect(result.vias).toEqual([padX === 0.4 ? old : site])
     const graphics = solver.visualize()
     graphics.circles!.push({
       center: site,

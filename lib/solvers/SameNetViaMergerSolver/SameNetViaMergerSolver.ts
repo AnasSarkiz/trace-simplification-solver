@@ -419,6 +419,25 @@ export class SameNetViaMergerSolver extends BaseSolver {
       )
     }
 
+    const clearance = this.input.clearance ?? OBSTACLE_MARGIN
+    // The kept through-via already covers an equal or smaller disk. A wider
+    // via adds copper on every layer, even where no wire is attached.
+    if (viaToRemove.diameter > viaKeep.diameter) {
+      for (let z = 0; z < this.input.layerCount; z++) {
+        const center = { x: viaKeep.x, y: viaKeep.y, z }
+        if (
+          !this.isCopperClear({
+            start: center,
+            end: center,
+            route,
+            viaToRemove,
+            searchMargin: viaToRemove.diameter / 2 + clearance,
+          })
+        )
+          return null
+      }
+    }
+
     // Moving a via changes the attached wire segments. The line between
     // the old and new via centers is not the copper that will be emitted.
     const moved = getViaPointIndexes(route, viaToRemove)
@@ -434,9 +453,8 @@ export class SameNetViaMergerSolver extends BaseSolver {
         route.route[i - 1].traceThickness ?? route.traceThickness,
         route.route[i].traceThickness ?? route.traceThickness,
       )
-      const searchMargin =
-        traceThickness / 2 + (this.input.clearance ?? OBSTACLE_MARGIN)
-      if (this.isClearLink({ start, end, route, viaToRemove, searchMargin }))
+      const searchMargin = traceThickness / 2 + clearance
+      if (this.isCopperClear({ start, end, route, viaToRemove, searchMargin }))
         continue
 
       // Keep the old wire intact on this layer and extend it to an
@@ -444,7 +462,7 @@ export class SameNetViaMergerSolver extends BaseSolver {
       const anchor = { x: viaToRemove.x, y: viaToRemove.y, z }
       if (
         !shared ||
-        !this.isClearLink({
+        !this.isCopperClear({
           start: anchor,
           end,
           route,
@@ -459,7 +477,7 @@ export class SameNetViaMergerSolver extends BaseSolver {
     return retained
   }
 
-  private isClearLink({
+  private isCopperClear({
     start,
     end,
     route,
