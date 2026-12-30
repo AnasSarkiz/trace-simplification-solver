@@ -8,7 +8,7 @@ import type { Obstacle } from "../../types"
 export type OverlappingTail = {
   route: HighDensityRoute
   start: number
-  points: Point[]
+  points: HighDensityRoute["route"]
   overlap: number
   length: number
 }
