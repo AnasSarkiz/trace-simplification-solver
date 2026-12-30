@@ -102,6 +102,7 @@ export class SingleSimplifiedPathSolver5 extends SingleSimplifiedPathSolver {
       clearance?: number
       isFinalPass?: boolean
       useTraceWidthAwareClearance?: boolean
+      searchMargin?: number
       geometryQuery?: {
         index: PathSimplificationGeometryIndex
         routeIndex: number
@@ -136,6 +137,12 @@ export class SingleSimplifiedPathSolver5 extends SingleSimplifiedPathSolver {
       },
       { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity },
     )
+    if (params.searchMargin) {
+      bounds.minX -= params.searchMargin
+      bounds.minY -= params.searchMargin
+      bounds.maxX += params.searchMargin
+      bounds.maxY += params.searchMargin
+    }
     const maximumOtherTraceThickness = this.useTraceWidthAwareClearance
       ? Math.max(
           0,

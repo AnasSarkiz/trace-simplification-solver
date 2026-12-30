@@ -1,3 +1,8 @@
+import {
+  findOverlappingTail,
+  repairOverlappingTails,
+  type OverlappingTail,
+} from "./repairOverlappingTails"
 import { ConnectivityMap } from "circuit-json-to-connectivity-map"
 import { GraphicsObject } from "graphics-debug"
 import { Obstacle } from "../../types"
@@ -17,6 +22,7 @@ export class MultiSimplifiedPathSolver extends BaseSolver {
 
   simplifiedHdRoutes: HighDensityIntraNodeRoute[]
 
+  private readonly overlappingTails: OverlappingTail[] = []
   currentUnsimplifiedHdRouteIndex = 0
 
   activeSubSolver: SingleSimplifiedPathSolver | null = null
@@ -90,6 +96,18 @@ export class MultiSimplifiedPathSolver extends BaseSolver {
       this.unsimplifiedHdRoutes[this.currentUnsimplifiedHdRouteIndex]
     if (!this.activeSubSolver) {
       if (!hdRoute) {
+        if (this.overlappingTails.length > 1) {
+          repairOverlappingTails({
+            tails: this.overlappingTails,
+            routes: this.simplifiedHdRoutes,
+            otherHdRoutes: this.otherHdRoutes,
+            obstacles: this.obstacles,
+            connMap: this.connMap,
+            clearance: this.clearance,
+            outline: this.outline,
+            minBoardEdgeClearance: this.minBoardEdgeClearance,
+          })
+        }
         this.solved = true
         return
       }
@@ -147,6 +165,17 @@ export class MultiSimplifiedPathSolver extends BaseSolver {
         return
       }
       const simplifiedRoute = this.activeSubSolver.simplifiedRoute
+      if (
+        this.isFinalPass &&
+        this.useTraceWidthAwareClearance &&
+        this.activeSubSolver instanceof VertexShortcutPathSolver
+      ) {
+        const tail = findOverlappingTail(
+          simplifiedRoute,
+          this.activeSubSolver.filteredObstacles,
+        )
+        if (tail) this.overlappingTails.push(tail)
+      }
       this.geometryIndex.replaceRoute(
         this.currentUnsimplifiedHdRouteIndex - 1,
         simplifiedRoute,
