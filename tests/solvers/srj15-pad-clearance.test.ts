@@ -1,12 +1,8 @@
 import { expect, test } from "bun:test"
-import { segmentToBoxMinDistance } from "@tscircuit/math-utils"
+import { getTracePadGap } from "../fixtures/getTracePadGap"
 import { ConnectivityMap } from "circuit-json-to-connectivity-map"
 import { getSvgFromGraphicsObject } from "graphics-debug"
-import {
-  MultiSimplifiedPathSolver,
-  type HighDensityRoute,
-  type Obstacle,
-} from "../../index"
+import { MultiSimplifiedPathSolver, type Obstacle } from "../../index"
 import { pads, routes } from "../fixtures/srj15-sample26.json"
 
 // Top-layer ends of the two affected traces and five neighbors in
@@ -18,7 +14,7 @@ const obstacles: Obstacle[] = pads.map((pad) => ({
   layers: ["top"],
 }))
 const [pad17, pad18, pad19] = obstacles
-const run = (): HighDensityRoute[] => {
+const run = (): MultiSimplifiedPathSolver => {
   const solver = new MultiSimplifiedPathSolver({
     unsimplifiedHdRoutes: [neighbor, signal],
     otherHdRoutes: fixed,
@@ -32,29 +28,17 @@ const run = (): HighDensityRoute[] => {
     enableVertexShortcuts: true,
   })
   solver.solve()
-  expect(solver.solved).toBeTrue()
-  return solver.simplifiedHdRoutes
+  return solver
 }
 
-const gap = (
-  { route, traceThickness }: HighDensityRoute,
-  pad: Obstacle,
-): number =>
-  Math.min(
-    ...route
-      .slice(1)
-      .map(
-        (p, i) =>
-          segmentToBoxMinDistance(route[i], p, pad) - traceThickness / 2,
-      ),
-  )
-
 test("SRJ15 sample 26 measures top copper clearance at pad 17", async (): Promise<void> => {
-  const [peer, result] = run()
-  const measured = gap(result, pad17)
-  expect(gap(signal, pad17)).toBeCloseTo(-0.012857, 6)
-  expect(gap(peer, pad18)).toBeLessThan(0)
-  expect(gap(peer, pad19)).toBeLessThan(0)
+  const solver = run()
+  expect(solver.solved).toBeTrue()
+  const [peer, result] = solver.simplifiedHdRoutes
+  const measured = getTracePadGap(result, pad17)
+  expect(getTracePadGap(signal, pad17)).toBeCloseTo(-0.012857, 6)
+  expect(getTracePadGap(peer, pad18)).toBeLessThan(0)
+  expect(getTracePadGap(peer, pad19)).toBeLessThan(0)
   expect(measured).toBeCloseTo(-0.012857, 6)
   expect(result.route[0]).toMatchObject(signal.route[0])
   expect(result.route.at(-1)!).toMatchObject(signal.route.at(-1)!)
